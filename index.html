@@ -24,7 +24,14 @@
       z-index: 1000;
     }
     /* 1本指の動作切り替え・初期状態へ戻すボタン */
-    #mode-btn, #reset-btn {
+    #frame-size-controls {
+      display: flex;
+      flex-basis: 100%;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #mode-btn, #reset-btn, #frame-smaller-btn, #frame-larger-btn {
       min-height: 44px;
       padding: 8px 14px;
       font-size: 14px;
@@ -101,6 +108,10 @@
   <div id="ar-controls" role="group" aria-label="AR画像の操作">
     <button id="mode-btn">1本指：移動</button>
     <button id="reset-btn">オブジェクトをもとに戻す</button>
+    <div id="frame-size-controls" role="group" aria-label="フレームのサイズ調整">
+      <button id="frame-smaller-btn">− フレームを小さく</button>
+      <button id="frame-larger-btn">＋ フレームを大きく</button>
+    </div>
   </div>
   <button id="snap-btn">写真を撮る</button>
 
@@ -147,7 +158,7 @@ arObjects.forEach(object => {
   function configureLayer() {
     const mesh = object.getObject3D('mesh');
     if (!mesh) return;
-    const order = object.id === 'frame-object' ? 3 : object.id === 'rabbit-object' ? 2 : 1;
+    const order = object.id === 'frame-object' ? 0 : object.id === 'rabbit-object' ? 2 : 1;
     mesh.traverse(node => {
       if (!node.isMesh) return;
       node.renderOrder = order;
@@ -234,6 +245,18 @@ modeBtn.addEventListener('click', function() {
   modeBtn.textContent = oneFingerMode === 'move' ? '1本指：移動' : '1本指：回転';
   gesture = null;
 });
+
+// フレームの縁に触れなくても、専用ボタンで縦横比を保ってサイズを変える。
+function resizeFrame(factor) {
+  const frame = document.getElementById('frame-object');
+  const current = frame.getAttribute('scale') || { x: 1, y: 1, z: 1 };
+  const size = Math.max(0.2, Math.min(5, current.x * factor));
+  gesture = null;
+  arObject = null;
+  frame.setAttribute('scale', `${size} ${size} 1`);
+}
+document.getElementById('frame-smaller-btn').addEventListener('click', () => resizeFrame(1 / 1.15));
+document.getElementById('frame-larger-btn').addEventListener('click', () => resizeFrame(1.15));
 
 const initialPositions = {
   'daiwa-object': '-0.66 -1.02 -4',
