@@ -124,16 +124,16 @@
     </div>
   </div>
 
-  <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;" screenshot>
+  <a-scene embedded renderer="sortObjects: true;" arjs="sourceType: webcam; debugUIEnabled: false;" screenshot>
     <a-assets>
       <img id="frame-ar-img" src="christmas-candy-frame-ar.png">
       <img id="daiwa-ar-img" src="toyama-daiwa-logo-ar.png">
       <img id="rabbit-ar-img" src="blue-rabbit-santa-reindeer-gifts-ar.png">
     </a-assets>
 
-    <a-image id="daiwa-object" src="#daiwa-ar-img" position="-0.66 -1.02 -4" width="0.49765625" height="0.56" material="transparent: true; depthTest: false; side: double"></a-image>
-    <a-image id="rabbit-object" src="#rabbit-ar-img" position="0.48 -0.62 -4" width="1.15" height="1.15" material="transparent: true; depthTest: false; side: double"></a-image>
-    <a-image id="frame-object" src="#frame-ar-img" position="0 0 -4" width="2.434375" height="3.2" material="transparent: true; depthTest: false; side: double"></a-image>
+    <a-image id="frame-object" src="#frame-ar-img" position="0 0 -4" width="2.434375" height="3.2" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
+    <a-image id="daiwa-object" src="#daiwa-ar-img" position="-0.66 -1.02 -4" width="0.49765625" height="0.56" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
+    <a-image id="rabbit-object" src="#rabbit-ar-img" position="0.48 -0.62 -4" width="1.15" height="1.15" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
 
     <a-entity camera></a-entity>
   </a-scene>
@@ -159,9 +159,10 @@ arObjects.forEach(object => {
     const mesh = object.getObject3D('mesh');
     if (!mesh) return;
     const order = object.id === 'frame-object' ? 0 : object.id === 'rabbit-object' ? 2 : 1;
+    object.object3D.renderOrder = order;
     mesh.traverse(node => {
-      if (!node.isMesh) return;
       node.renderOrder = order;
+      if (!node.isMesh) return;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       materials.forEach(material => {
         material.transparent = true;
