@@ -126,13 +126,11 @@
 
   <a-scene embedded renderer="sortObjects: true;" arjs="sourceType: webcam; debugUIEnabled: false;" screenshot>
     <a-assets>
-      <img id="frame-ar-img" src="christmas-candy-frame-ar.png">
-      <img id="daiwa-ar-img" src="toyama-daiwa-logo-ar.png">
+      <img id="frame-ar-img" src="christmas-candy-frame-ar.png?v=20261203-daiwa">
       <img id="rabbit-ar-img" src="blue-rabbit-santa-reindeer-gifts-ar.png">
     </a-assets>
 
-    <a-image id="frame-object" src="#frame-ar-img" position="0 0 -4" width="2.434375" height="3.2" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
-    <a-image id="daiwa-object" src="#daiwa-ar-img" position="-0.66 -1.02 -4" width="0.49765625" height="0.56" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
+    <a-image id="frame-object" src="#frame-ar-img" position="0 0 -4" width="1.478125" height="3.2" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
     <a-image id="rabbit-object" src="#rabbit-ar-img" position="0.48 -0.62 -4" width="1.15" height="1.15" material="transparent: true; depthTest: false; depthWrite: false; side: double"></a-image>
 
     <a-entity camera></a-entity>
@@ -145,7 +143,6 @@
 let arObject = null;
 const arObjects = [
   document.getElementById('frame-object'),
-  document.getElementById('daiwa-object'),
   document.getElementById('rabbit-object')
 ];
 const sceneEl = document.querySelector('a-scene');
@@ -153,12 +150,12 @@ const raycaster = new AFRAME.THREE.Raycaster();
 const touchPoint = new AFRAME.THREE.Vector2();
 const imagePixels = new WeakMap();
 
-// 3枚を独立した画像レイヤーとして合成し、同じ奥行きや回転で欠けるのを防ぐ。
+// ロゴ一体型フレームとラビットを独立した画像レイヤーとして合成する。
 arObjects.forEach(object => {
   function configureLayer() {
     const mesh = object.getObject3D('mesh');
     if (!mesh) return;
-    const order = object.id === 'frame-object' ? 0 : object.id === 'rabbit-object' ? 2 : 1;
+    const order = object.id === 'frame-object' ? 0 : 1;
     object.object3D.renderOrder = order;
     mesh.traverse(node => {
       node.renderOrder = order;
@@ -260,7 +257,6 @@ document.getElementById('frame-smaller-btn').addEventListener('click', () => res
 document.getElementById('frame-larger-btn').addEventListener('click', () => resizeFrame(1.15));
 
 const initialPositions = {
-  'daiwa-object': '-0.66 -1.02 -4',
   'frame-object': '0 0 -4',
   'rabbit-object': '0.48 -0.62 -4'
 };
