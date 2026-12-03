@@ -322,14 +322,14 @@ function screenPointOnObjectPlane(x, y, rect) {
   return point.sub(origin).multiplyScalar(factor).add(origin);
 }
 
-// 四隅のリボン・お菓子は縦横比を保ち、四辺の直線部分だけを伸縮する。
+// リボン・お菓子・雪の結晶の縦横比を保ち、飾りのない直線部分だけを伸縮する。
 // 元PNGをそのまま使うので、追加の画像ダウンロードは不要。
 function makeFrameGeometry(width, height, pixelWidth, pixelHeight) {
   const scale = Math.min(pixelWidth / 779, pixelHeight / 1024);
   const sourceX = [0, 230, 439, 779];
-  const sourceY = [0, 240, 774, 1024];
+  const sourceY = [0, 450, 580, 1024];
   const targetX = [0, 230 * scale, pixelWidth - 340 * scale, pixelWidth];
-  const targetY = [0, 240 * scale, pixelHeight - 250 * scale, pixelHeight];
+  const targetY = [0, 450 * scale, pixelHeight - 444 * scale, pixelHeight];
   const vertices = [], uvs = [], indices = [];
   for (let row = 0; row < 4; row++) {
     for (let col = 0; col < 4; col++) {
