@@ -2,15 +2,36 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>AR11 — 富山大和のクリスマスAR</title>
   <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
   <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+  <script>
+    // AR.jsのカメラ設定が後から変わった場合も、描画前に画面との対応を更新する。
+    AFRAME.registerComponent('responsive-ar-layout', {
+      tick: function(time) {
+        if (this.lastCheck !== undefined && time - this.lastCheck < 100) return;
+        this.lastCheck = time;
+        if (typeof updateResponsiveLayout === 'function') updateResponsiveLayout();
+      }
+    });
+  </script>
   <style>
+    html, body { width: 100%; height: 100%; }
     body {
       margin: 0;
       overflow: hidden;
       touch-action: none; /* ブラウザ標準のスクロールや引っ張りリフレッシュを禁止 */
+    }
+    a-scene { position: fixed !important; inset: 0; width: 100%; height: 100%; }
+    #viewport-guide {
+      position: fixed;
+      top: max(8px, env(safe-area-inset-top));
+      right: max(8px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
+      left: max(8px, env(safe-area-inset-left));
+      visibility: hidden;
+      pointer-events: none;
     }
     #ar-controls {
       position: fixed;
@@ -45,7 +66,7 @@
     /* 撮影ボタンのスタイル */
     #snap-btn {
       position: fixed;
-      bottom: 20px;
+      bottom: max(20px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       padding: 12px 24px;
@@ -105,6 +126,8 @@
 </head>
 <body>
 
+  <div id="viewport-guide" aria-hidden="true"></div>
+
   <div id="ar-controls" role="group" aria-label="AR画像の操作">
     <button id="mode-btn">1本指：移動</button>
     <button id="reset-btn">オブジェクトをもとに戻す</button>
@@ -124,7 +147,7 @@
     </div>
   </div>
 
-  <a-scene embedded renderer="sortObjects: true;" arjs="sourceType: webcam; debugUIEnabled: false;" screenshot>
+  <a-scene embedded responsive-ar-layout renderer="sortObjects: true;" arjs="sourceType: webcam; debugUIEnabled: false;" screenshot>
     <a-assets>
       <img id="frame-ar-img" src="christmas-candy-frame-ar.png">
       <img id="daiwa-ar-img" src="toyama-daiwa-logo-ar.png">
@@ -272,9 +295,136 @@ document.getElementById('reset-btn').addEventListener('click', function() {
     object.setAttribute('rotation', '0 0 0');
     object.setAttribute('scale', '1 1 1');
   });
+  updateResponsiveLayout(true);
   oneFingerMode = 'move';
   modeBtn.textContent = '1本指：移動';
 });
+
+// 端末名ではなく、実際に見えている画面とAR.jsの投影行列からサイズを決める。
+// キャンバスがカメラ映像に合わせて画面外にはみ出す場合も、画面内だけに収める。
+let responsiveLayoutKey = '';
+let previousLayout = null;
+function screenPointOnObjectPlane(x, y, rect) {
+  const camera = sceneEl.camera;
+  const origin = new AFRAME.THREE.Vector3();
+  camera.getWorldPosition(origin);
+  sceneEl.object3D.worldToLocal(origin);
+  const point = new AFRAME.THREE.Vector3(
+    (x - rect.left) / rect.width * 2 - 1,
+    1 - (y - rect.top) / rect.height * 2,
+    0.5
+  ).unproject(camera);
+  sceneEl.object3D.worldToLocal(point);
+  const dz = point.z - origin.z;
+  if (Math.abs(dz) < 1e-8) return null;
+  const factor = (OBJECT_Z - origin.z) / dz;
+  if (factor <= 0) return null;
+  return point.sub(origin).multiplyScalar(factor).add(origin);
+}
+
+// 四隅のリボン・お菓子は縦横比を保ち、四辺の直線部分だけを伸縮する。
+// 元PNGをそのまま使うので、追加の画像ダウンロードは不要。
+function makeFrameGeometry(width, height, pixelWidth, pixelHeight) {
+  const scale = Math.min(pixelWidth / 779, pixelHeight / 1024);
+  const sourceX = [0, 230, 439, 779];
+  const sourceY = [0, 240, 774, 1024];
+  const targetX = [0, 230 * scale, pixelWidth - 340 * scale, pixelWidth];
+  const targetY = [0, 240 * scale, pixelHeight - 250 * scale, pixelHeight];
+  const vertices = [], uvs = [], indices = [];
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      vertices.push((targetX[col] / pixelWidth - 0.5) * width,
+        (0.5 - targetY[row] / pixelHeight) * height, 0);
+      uvs.push(sourceX[col] / 779, 1 - sourceY[row] / 1024);
+      if (row < 3 && col < 3) {
+        const a = row * 4 + col;
+        indices.push(a, a + 4, a + 1, a + 1, a + 4, a + 5);
+      }
+    }
+  }
+  const geometry = new AFRAME.THREE.BufferGeometry();
+  geometry.setAttribute('position', new AFRAME.THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('uv', new AFRAME.THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+function updateResponsiveLayout(force = false) {
+  const frame = arObjects[0];
+  const mesh = frame.getObject3D('mesh');
+  const camera = sceneEl.camera;
+  if (!mesh || !camera || !sceneEl.canvas || !arObjects.every(el => el.getObject3D('mesh'))) return;
+  const rect = sceneEl.canvas.getBoundingClientRect();
+  const guide = document.getElementById('viewport-guide').getBoundingClientRect();
+  const viewport = window.visualViewport;
+  const vx = viewport ? viewport.offsetLeft : 0;
+  const vy = viewport ? viewport.offsetTop : 0;
+  const vw = viewport ? viewport.width : window.innerWidth;
+  const vh = viewport ? viewport.height : window.innerHeight;
+  const left = Math.max(rect.left, guide.left, vx + 8);
+  const top = Math.max(rect.top, guide.top, vy + 8);
+  const right = Math.min(rect.right, guide.right, vx + vw - 8);
+  const bottom = Math.min(rect.bottom, guide.bottom, vy + vh - 8);
+  if (right - left < 1 || bottom - top < 1 || !rect.width || !rect.height) return;
+  camera.updateMatrixWorld(true);
+  sceneEl.object3D.updateMatrixWorld(true);
+  const key = [left, top, right, bottom, rect.left, rect.top, rect.width, rect.height,
+    ...camera.projectionMatrix.elements, ...camera.matrixWorld.elements].join(',');
+  if (!force && key === responsiveLayoutKey && mesh.geometry === previousLayout.geometry) return;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  const lt = screenPointOnObjectPlane(left, top, rect);
+  const rb = screenPointOnObjectPlane(right, bottom, rect);
+  if (!lt || !rb || rb.x <= lt.x || lt.y <= rb.y) return;
+  const width = rb.x - lt.x, height = lt.y - rb.y;
+  const pixelWidth = right - left, pixelHeight = bottom - top;
+  const center = { x: (lt.x + rb.x) / 2, y: (lt.y + rb.y) / 2 };
+  const geometry = makeFrameGeometry(width, height, pixelWidth, pixelHeight);
+  const oldGeometry = mesh.geometry;
+  mesh.geometry = geometry;
+  if (oldGeometry) oldGeometry.dispose();
+  const shortEdge = Math.min(pixelWidth, pixelHeight);
+  const layouts = {
+    'frame-object': { x: center.x, y: center.y },
+    'daiwa-object': { x: lt.x + width * 0.23, y: lt.y - height * 0.81 },
+    'rabbit-object': { x: lt.x + width * 0.70, y: lt.y - height * 0.73 }
+  };
+  arObjects.forEach(object => {
+    const base = layouts[object.id];
+    initialPositions[object.id] = `${base.x} ${base.y} ${OBJECT_Z}`;
+    const position = object.getAttribute('position');
+    // 画面の向きが変わっても、手で移動した量を画面比率に合わせて引き継ぐ。
+    const old = previousLayout;
+    const x = !force && old ? center.x + (position.x - old.center.x) * width / old.width : base.x;
+    const y = !force && old ? center.y + (position.y - old.center.y) * height / old.height : base.y;
+    object.setAttribute('position', `${x} ${y} ${OBJECT_Z}`);
+    if (object.id !== 'frame-object') {
+      const size = shortEdge * (object.id === 'rabbit-object' ? 0.34 : 0.17);
+      const aspect = object.id === 'rabbit-object' ? 1 : 910 / 1024;
+      object.setAttribute('width', size * aspect * width / pixelWidth);
+      object.setAttribute('height', size * height / pixelHeight);
+    }
+  });
+  previousLayout = { width, height, center, geometry };
+  responsiveLayoutKey = key;
+  gesture = null;
+  arObject = null;
+}
+
+function scheduleResponsiveLayout() {
+  responsiveLayoutKey = '';
+  window.requestAnimationFrame(() => updateResponsiveLayout());
+}
+window.addEventListener('resize', scheduleResponsiveLayout);
+window.addEventListener('orientationchange', scheduleResponsiveLayout);
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', scheduleResponsiveLayout);
+  window.visualViewport.addEventListener('scroll', scheduleResponsiveLayout);
+}
+sceneEl.addEventListener('renderstart', scheduleResponsiveLayout);
+sceneEl.addEventListener('camera-set-active', scheduleResponsiveLayout);
+arObjects.forEach(object => object.addEventListener('object3dset', scheduleResponsiveLayout));
 
 // 画面上の1pxが、画像の位置（奥行き OBJECT_Z）で何単位に当たるかを計算
 // → 指の動きと画像の動きがぴったり合う
@@ -423,6 +573,7 @@ document.getElementById('snap-btn').addEventListener('click', function() {
   ctx.drawImage(video, vr.x, vr.y, vr.w, vr.h);
 
   // 2) AR画像を描き直してから、画面に表示されている位置・大きさのまま重ねる
+  updateResponsiveLayout();
   scene.renderer.render(scene.object3D, scene.camera);
   const cr = rectOf(scene.canvas, dpr);
   ctx.drawImage(scene.canvas, cr.x, cr.y, cr.w, cr.h);
@@ -484,4 +635,5 @@ document.getElementById('save-btn').addEventListener('click', async function() {
 </script>
 </body>
 </html>
+
 
